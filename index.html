@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마인트리스</title>
+<meta name="claude:search" content="지뢰찾기와 테트리스를 섞은 브라우저 퍼즐 게임. 떨어지는 블록 속에 지뢰가 숨어 있고, 쌓인 블록을 클릭해 열거나 깃발을 꽂아 모두 정리해야 가득 찬 줄이 지워진다. 어두운 아케이드 기판 느낌의 화면에 숫자 힌트와 폭발 효과가 있다. Minesweeper Tetris hybrid, falling block puzzle.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b1714;--case:#2a231e;--edge:#3d332b;--ink:#f3ebe0;--mute:#b9ab9a;--acc:#ff5a36;--warn:#ffc83d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(circle at 50% 0,#3a2a20 0,var(--bg) 60%);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+header{text-align:center;padding:20px 16px 6px}
+h1{font:700 clamp(32px,7vw,52px)/1.05 Silkscreen,monospace;margin:0;color:var(--ink);text-shadow:0 4px 0 #000}
+h1 b{color:var(--acc)}
+header p{margin:6px 0 0;color:var(--mute);font-size:15px}
+main{display:flex;flex-wrap:wrap;gap:20px;justify-content:center;align-items:flex-start;padding:14px 16px 32px;max-width:1240px;margin:0 auto}
+.cab{background:var(--case);border:3px solid var(--edge);border-radius:18px;padding:14px;box-shadow:0 18px 40px #0008, inset 0 2px 0 #ffffff12;position:relative}
+#wrap{position:relative;line-height:0}
+canvas#board{display:block;width:min(300px,82vw);height:auto;aspect-ratio:1/2;border-radius:6px;background:#0f0c0a;touch-action:none;cursor:crosshair}
+#over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0f0c0ae0;border-radius:6px;text-align:center;line-height:1.4;padding:20px}
+#over[hidden]{display:none}
+#over h2{font:700 30px/1.1 Silkscreen,monospace;margin:0;color:var(--acc)}
+#over p{margin:0;color:var(--ink);font-size:15px}
+button{font:600 16px "IBM Plex Sans KR",sans-serif;min-height:44px;padding:0 20px;border-radius:10px;border:0;background:var(--acc);color:#1b0b05;cursor:pointer;box-shadow:0 4px 0 #a32c13}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #a32c13}
+button:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+aside{display:grid;gap:14px;width:min(300px,100%)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.st{background:#1b1714;border-radius:10px;padding:8px 12px}
+.st span{display:block;font-size:13px;color:var(--mute)}
+.st b{font:700 26px/1.1 Silkscreen,monospace}
+#lives{color:var(--acc);letter-spacing:2px}
+.nx{display:flex;align-items:center;gap:14px}
+.nx canvas{width:96px;height:72px;background:#1b1714;border-radius:10px}
+.nx span{font-size:13px;color:var(--mute)}
+.help h3{margin:0 0 6px;font-size:16px}
+.help ul{margin:0;padding-left:18px;font-size:14px;color:var(--mute)}
+.help li{margin:3px 0}
+.help b{color:var(--ink)}
+kbd{font:13px monospace;background:#1b1714;border:1px solid var(--edge);border-radius:4px;padding:0 5px;color:var(--ink)}
+#msg{min-height:24px;font-weight:700;color:var(--warn);text-align:center;margin-top:10px;line-height:1.3}
+.pad{display:none;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+.pad button{padding:0;font-size:20px;background:#4a3d33;color:var(--ink);box-shadow:0 4px 0 #1b1714}
+.pad button.on{background:var(--warn);color:#1b1714}
+@media (pointer:coarse){.pad{display:grid}}
+@media (prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>MINE<b>TRIS</b></h1>
+  <p>떨어지는 블록 속 지뢰를 찾아내야 줄이 지워집니다</p>
+</header>
+<main>
+  <div class="cab">
+    <div id="wrap">
+      <canvas id="board" width="300" height="600"></canvas>
+      <div id="over">
+        <h2 id="otitle">MINETRIS</h2>
+        <p id="otext">블록을 쌓고, 지뢰를 피해 열고,<br>가득 찬 줄을 정리하세요.</p>
+        <button id="start">게임 시작</button>
+      </div>
+    </div>
+    <div id="msg"></div>
+    <div class="pad">
+      <button data-k="left" aria-label="왼쪽">◀</button>
+      <button data-k="rot" aria-label="회전">⟳</button>
+      <button data-k="right" aria-label="오른쪽">▶</button>
+      <button data-k="drop" aria-label="하드 드롭">⤓</button>
+      <button data-k="flag" id="flagBtn" aria-label="깃발 모드">⚑</button>
+    </div>
+  </div>
+  <aside>
+    <div class="cab stats">
+      <div class="st"><span>점수</span><b id="score">0</b></div>
+      <div class="st"><span>레벨</span><b id="level">1</b></div>
+      <div class="st"><span>줄</span><b id="lines">0</b></div>
+      <div class="st"><span>목숨</span><b id="lives">♥♥♥</b></div>
+    </div>
+    <div class="cab nx"><canvas id="next" width="96" height="72"></canvas><span>다음 블록<br>지뢰 확률 <b id="prob">12%</b></span></div>
+    <div class="cab help">
+      <h3>규칙</h3>
+      <ul>
+        <li>블록 칸마다 <b>지뢰</b>가 숨어 있을 수 있어요.</li>
+        <li>쌓인 칸을 <b>좌클릭</b>하면 열립니다. 숫자는 주변 8칸의 지뢰 수.</li>
+        <li><b>우클릭</b>으로 깃발. 열린 숫자를 클릭하면 주변을 한 번에 엽니다.</li>
+        <li>줄이 가득 차도 <b>모든 칸이 열리거나 깃발</b>이어야 지워져요.</li>
+        <li>지뢰를 열거나, 지뢰 아닌 칸에 깃발을 꽂은 채 지우면 목숨 −1.</li>
+      </ul>
+      <h3 style="margin-top:10px">조작</h3>
+      <ul>
+        <li><kbd>←</kbd><kbd>→</kbd> 이동 · <kbd>↑</kbd> 회전 · <kbd>↓</kbd> 소프트 드롭</li>
+        <li><kbd>Space</kbd> 하드 드롭 · <kbd>P</kbd> 일시정지</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+<script>
+{
+const C=10,R=20,S=30;
+const cv=document.getElementById('board'),g=cv.getContext('2d');
+const nc=document.getElementById('next'),ng=nc.getContext('2d');
+const $=id=>document.getElementById(id);
+const SHAPES={
+  I:{c:'#3ec7e0',m:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]]},
+  O:{c:'#ffc83d',m:[[1,1],[1,1]]},
+  T:{c:'#b76cf0',m:[[0,1,0],[1,1,1],[0,0,0]]},
+  S:{c:'#6bd46b',m:[[0,1,1],[1,1,0],[0,0,0]]},
+  Z:{c:'#ff5a5a',m:[[1,1,0],[0,1,1],[0,0,0]]},
+  J:{c:'#4f7dff',m:[[1,0,0],[1,1,1],[0,0,0]]},
+  L:{c:'#ff9a3d',m:[[0,0,1],[1,1,1],[0,0,0]]}
+};
+const NUMC=['','#5fa8ff','#6bd46b','#ff6a5a','#b48cff','#ff9a3d','#3ec7e0','#fff','#aaa'];
+let grid,cur,nextP,bag,score,lines,level,lives,running,paused,dropT,acc,last,flagMode=false,msgT,fx=[];
+
+const prob=()=>Math.min(.12+(level-1)*.015,.28);
+function takeType(){if(!bag||!bag.length){bag=Object.keys(SHAPES);for(let i=bag.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[bag[i],bag[j]]=[bag[j],bag[i]]}}return bag.pop()}
+function makePiece(t){const s=SHAPES[t];return{t,m:s.m.map(r=>r.map(v=>v?{color:s.c,mine:Math.random()<prob(),st:'cov'}:null)),x:0,y:0}}
+function collide(p,dx=0,dy=0,m=p.m){for(let r=0;r<m.length;r++)for(let c=0;c<m[r].length;c++){if(!m[r][c])continue;const x=p.x+c+dx,y=p.y+r+dy;if(x<0||x>=C||y>=R)return true;if(y>=0&&grid[y][x])return true}return false}
+function rotM(m){const n=m.length;return m.map((_,r)=>m.map((_,c)=>m[n-1-c][r]))}
+function spawn(){cur=nextP||makePiece(takeType());cur.x=((C-cur.m.length)/2)|0;cur.y=cur.t==='I'?-1:0;nextP=makePiece(takeType());drawNext();if(collide(cur))end('블록이 천장에 닿았어요')}
+function rotate(){const m=rotM(cur.m);for(const k of [0,-1,1,-2,2]){if(!collide(cur,k,0,m)){cur.m=m;cur.x+=k;return}}}
+function move(d){if(!collide(cur,d,0))cur.x+=d}
+function soft(){if(!collide(cur,0,1)){cur.y++;score+=1;acc=0}else lock()}
+function hard(){let n=0;while(!collide(cur,0,1)){cur.y++;n++}score+=n*2;lock()}
+function lock(){
+  let top=false;
+  cur.m.forEach((row,r)=>row.forEach((v,c)=>{if(!v)return;const y=cur.y+r,x=cur.x+c;if(y<0)top=true;else grid[y][x]=v}));
+  if(top)return end('블록이 천장을 넘었어요');
+  clearLines();spawn();acc=0;
+}
+const nb=(y,x)=>{const o=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dy&&!dx)continue;const yy=y+dy,xx=x+dx;if(yy>=0&&yy<R&&xx>=0&&xx<C)o.push([yy,xx])}return o};
+const count=(y,x)=>nb(y,x).reduce((a,[yy,xx])=>a+(grid[yy][xx]&&grid[yy][xx].mine?1:0),0);
+function reveal(y,x){
+  const st=[[y,x]];
+  while(st.length){const [a,b]=st.pop();const c=grid[a][b];if(!c||c.st!=='cov')continue;
+    if(c.mine){c.st='boom';boom(a,b);continue}
+    c.st='open';score+=5;
+    if(count(a,b)===0)nb(a,b).forEach(p=>{const n=grid[p[0]][p[1]];if(n&&n.st==='cov'&&!n.mine)st.push(p)})}
+}
+function boom(y,x){lives--;fx.push({x:x*S+S/2,y:y*S+S/2,t:0});say('💥 지뢰 폭발! 목숨 −1');updateUI();if(lives<=0)end('지뢰를 너무 많이 밟았어요')}
+function chord(y,x){const ns=nb(y,x).filter(([a,b])=>grid[a][b]);const f=ns.filter(([a,b])=>['flag','boom'].includes(grid[a][b].st)).length;if(f===count(y,x))ns.forEach(([a,b])=>{if(grid[a][b].st==='cov')reveal(a,b)})}
+function clickCell(y,x,flag){
+  if(!running||paused)return;const c=grid[y]&&grid[y][x];if(!c)return;
+  if(flag){if(c.st==='cov')c.st='flag';else if(c.st==='flag')c.st='cov'}
+  else if(c.st==='cov')reveal(y,x);
+  else if(c.st==='open')chord(y,x);
+  if(running){clearLines();updateUI()}
+}
+function clearLines(){
+  let n=0,bad=0,good=0;
+  for(let y=R-1;y>=0;y--){
+    const row=grid[y];
+    if(row.every(c=>c&&c.st!=='cov')){
+      row.forEach(c=>{if(c.st==='flag'){c.mine?good++:bad++}});
+      grid.splice(y,1);grid.unshift(Array(C).fill(null));n++;y++;
+    }
+  }
+  if(!n)return;
+  lines+=n;score+=[0,100,300,500,800][Math.min(n,4)]*level+good*25;
+  const lv=1+Math.floor(lines/8);if(lv>level){level=lv;say('레벨 업! '+level)}
+  else say(n+'줄 정리!'+(good?' 지뢰 '+good+'개 해체 +'+good*25:''));
+  if(bad){lives-=bad;say('잘못된 깃발 '+bad+'개! 목숨 −'+bad);if(lives<=0)end('잘못된 깃발')}
+  updateUI();
+}
+function say(t){const m=$('msg');m.textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>m.textContent='',2200)}
+function updateUI(){$('score').textContent=score;$('level').textContent=level;$('lines').textContent=lines;$('lives').textContent='♥'.repeat(Math.max(lives,0))+'♡'.repeat(Math.max(3-lives,0));$('prob').textContent=Math.round(prob()*100)+'%'}
+
+function block(ctx,x,y,s,col,alpha=1){ctx.globalAlpha=alpha;ctx.fillStyle=col;ctx.fillRect(x+1,y+1,s-2,s-2);ctx.fillStyle='#ffffff55';ctx.fillRect(x+1,y+1,s-2,4);ctx.fillRect(x+1,y+1,4,s-2);ctx.fillStyle='#00000055';ctx.fillRect(x+1,y+s-5,s-2,4);ctx.fillRect(x+s-5,y+1,4,s-2);ctx.globalAlpha=1}
+function flagIcon(x,y){g.fillStyle='#1b1714';g.fillRect(x+13,y+7,3,17);g.fillRect(x+9,y+22,11,3);g.fillStyle='#ff3b2f';g.beginPath();g.moveTo(x+16,y+6);g.lineTo(x+24,y+11);g.lineTo(x+16,y+15);g.fill()}
+function mineIcon(x,y){g.fillStyle='#111';g.beginPath();g.arc(x+15,y+15,7,0,7);g.fill();g.strokeStyle='#111';g.lineWidth=2;g.beginPath();for(const [a,b,c,d] of [[15,5,15,25],[5,15,25,15],[8,8,22,22],[22,8,8,22]]){g.moveTo(x+a,y+b);g.lineTo(x+c,y+d)}g.stroke();g.fillStyle='#fff';g.fillRect(x+12,y+12,3,3)}
+function draw(){
+  g.fillStyle='#0f0c0a';g.fillRect(0,0,C*S,R*S);
+  g.strokeStyle='#ffffff0a';g.lineWidth=1;
+  for(let i=1;i<C;i++){g.beginPath();g.moveTo(i*S+.5,0);g.lineTo(i*S+.5,R*S);g.stroke()}
+  for(let i=1;i<R;i++){g.beginPath();g.moveTo(0,i*S+.5);g.lineTo(C*S,i*S+.5);g.stroke()}
+  for(let y=0;y<R;y++){
+    const full=grid[y].every(c=>c);
+    if(full){g.fillStyle='rgba(255,200,61,'+(.18+.12*Math.sin(performance.now()/150))+')';g.fillRect(0,y*S,C*S,S)}
+    for(let x=0;x<C;x++){const c=grid[y][x];if(!c)continue;const px=x*S,py=y*S;
+      if(c.st==='cov'||c.st==='flag'){block(g,px,py,S,c.color);if(c.st==='flag')flagIcon(px,py)}
+      else if(c.st==='open'){g.fillStyle='#d9cdbd';g.fillRect(px+1,py+1,S-2,S-2);g.fillStyle=c.color;g.fillRect(px+1,py+1,S-2,3);const n=count(y,x);if(n){g.fillStyle=NUMC[n]==='#fff'?'#333':NUMC[n];g.font='bold 18px Silkscreen,monospace';g.textAlign='center';g.textBaseline='middle';g.fillText(n,px+S/2,py+S/2+2)}}
+      else{g.fillStyle='#ff3b2f';g.fillRect(px+1,py+1,S-2,S-2);mineIcon(px,py)}
+    }
+  }
+  if(cur&&running){
+    let gy=0;while(!collide(cur,0,gy+1))gy++;
+    cur.m.forEach((row,r)=>row.forEach((v,c)=>{if(!v)return;const x=(cur.x+c)*S,y=(cur.y+r+gy)*S;g.strokeStyle=v.color;g.globalAlpha=.45;g.lineWidth=2;g.strokeRect(x+2,y+2,S-4,S-4);g.globalAlpha=1}));
+    cur.m.forEach((row,r)=>row.forEach((v,c)=>{if(v&&cur.y+r>=0)block(g,(cur.x+c)*S,(cur.y+r)*S,S,v.color)}));
+  }
+  fx=fx.filter(f=>f.t<1);fx.forEach(f=>{f.t+=.035;g.globalAlpha=1-f.t;g.fillStyle='#ffc83d';g.beginPath();g.arc(f.x,f.y,8+f.t*50,0,7);g.fill();g.fillStyle='#ff5a36';g.beginPath();g.arc(f.x,f.y,4+f.t*32,0,7);g.fill();g.globalAlpha=1});
+  if(paused){g.fillStyle='#000a';g.fillRect(0,0,C*S,R*S);g.fillStyle='#f3ebe0';g.font='bold 26px Silkscreen,monospace';g.textAlign='center';g.fillText('PAUSE',C*S/2,R*S/2)}
+}
+function drawNext(){ng.clearRect(0,0,96,72);const m=nextP.m,s=18,w=m[0].length,h=m.filter(r=>r.some(Boolean)).length;const rows=m.map((r,i)=>[r,i]).filter(([r])=>r.some(Boolean));const ox=(96-w*s)/2,oy=(72-h*s)/2;rows.forEach(([row],ri)=>row.forEach((v,c)=>{if(v)block(ng,ox+c*s,oy+ri*s,s,v.color)}))}
+function loop(t){
+  const dt=t-(last||t);last=t;
+  if(running&&!paused){acc+=dt;const sp=Math.max(120,950-(level-1)*75);if(acc>=sp){acc=0;if(!collide(cur,0,1))cur.y++;else lock()}}
+  draw();requestAnimationFrame(loop);
+}
+function start(){grid=Array.from({length:R},()=>Array(C).fill(null));bag=[];nextP=null;score=0;lines=0;level=1;lives=3;acc=0;paused=false;fx=[];running=true;$('over').hidden=true;spawn();updateUI();cv.focus()}
+function end(why){running=false;$('otitle').textContent='GAME OVER';$('otext').innerHTML=why+'<br>점수 <b>'+score+'</b> · '+lines+'줄';$('start').textContent='다시 하기';$('over').hidden=false}
+function act(k){if(!running)return;if(k==='pause'){paused=!paused;return}if(paused)return;
+  if(k==='left')move(-1);else if(k==='right')move(1);else if(k==='rot')rotate();else if(k==='down')soft();else if(k==='drop')hard();updateUI()}
+document.addEventListener('keydown',e=>{const map={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'rot',ArrowDown:'down',' ':'drop',p:'pause',P:'pause',a:'left',d:'right',w:'rot',s:'down'};const k=map[e.key];if(k&&running){e.preventDefault();act(k)}});
+function cellAt(e){const r=cv.getBoundingClientRect();return[Math.floor((e.clientY-r.top)/r.height*R),Math.floor((e.clientX-r.left)/r.width*C)]}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{const [y,x]=cellAt(e);clickCell(y,x,e.button===2||flagMode)});
+document.querySelectorAll('.pad button').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.k;if(k==='flag'){flagMode=!flagMode;b.classList.toggle('on',flagMode);say(flagMode?'깃발 모드 ON':'열기 모드')}else act(k)}));
+$('start').addEventListener('click',start);
+grid=Array.from({length:R},()=>Array(C).fill(null));level=1;
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
